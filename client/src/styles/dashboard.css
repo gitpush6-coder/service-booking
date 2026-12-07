@@ -1,0 +1,156 @@
+.dashboard-shell {
+  min-width: 0;
+  background: #f8f6f1;
+  color: #222a31;
+}
+
+.dashboard-shell [class~="text-slate-900"],
+.dashboard-shell [class~="text-slate-800"] {
+  color: #222a31;
+}
+
+.dashboard-shell [class~="text-slate-700"] {
+  color: #414a53;
+}
+
+.dashboard-shell [class~="text-slate-600"],
+.dashboard-shell [class~="text-slate-500"] {
+  color: #69737d;
+}
+
+.dashboard-shell [class~="text-slate-400"] {
+  color: #9299a0;
+}
+
+.dashboard-shell [class~="bg-slate-50"],
+.dashboard-shell [class~="bg-slate-50/70"],
+.dashboard-shell [class~="bg-slate-50/60"] {
+  background-color: #faf8f4;
+}
+
+.dashboard-shell [class~="bg-slate-100"] {
+  background-color: #f2efe9;
+}
+
+.dashboard-shell [class~="border-slate-100"],
+.dashboard-shell [class~="border-slate-200"],
+.dashboard-shell [class~="border-slate-300"] {
+  border-color: #e8e4dc;
+}
+
+.dashboard-shell [class~="divide-slate-100"] > :not([hidden]) ~ :not([hidden]) {
+  border-color: #eeeae3;
+}
+
+.dashboard-shell aside {
+  border-color: #e8e4dc;
+  background: #fff;
+  box-shadow: 8px 0 28px rgb(36 32 24 / 3%);
+}
+
+.dashboard-shell aside > div > div:first-child {
+  border-color: #eeeae3;
+}
+
+.dashboard-shell aside nav a[aria-current="page"],
+.dashboard-shell aside nav button[aria-current="page"] {
+  color: #9a4e08;
+  background: #fff4e2;
+  box-shadow: inset 0 0 0 1px rgb(217 119 6 / 10%);
+}
+
+.dashboard-shell aside nav a[aria-current="page"] svg,
+.dashboard-shell aside nav button[aria-current="page"] svg {
+  color: #d97706;
+}
+
+.dashboard-shell aside nav a[aria-current="page"] > span:last-child,
+.dashboard-shell aside nav button[aria-current="page"] > span:last-child {
+  background: #d97706;
+}
+
+.dashboard-shell > div.sticky {
+  border-color: #e8e4dc;
+  background-color: rgb(255 255 255 / 94%);
+  box-shadow: 0 6px 18px rgb(36 32 24 / 5%);
+}
+
+.dashboard-shell main > header,
+.dashboard-shell main > section > div[class*="border-b"] {
+  border-color: #e8e4dc;
+}
+
+.dashboard-shell main > section[aria-label] {
+  border-color: #e8e4dc;
+  border-radius: 1.25rem;
+  background: #fff;
+  box-shadow: 0 12px 32px rgb(36 32 24 / 4%);
+}
+
+.dashboard-shell .ui-card {
+  border-color: #e8e4dc;
+  border-radius: 1.125rem;
+  background: #fff;
+  box-shadow: 0 3px 12px rgb(36 32 24 / 4%);
+}
+
+.dashboard-shell .ui-card:hover {
+  box-shadow: 0 12px 28px rgb(36 32 24 / 8%);
+}
+
+.dashboard-shell .ui-button,
+.dashboard-shell button[class*="rounded-xl"] {
+  border-radius: 0.75rem;
+}
+
+.dashboard-shell .ui-input {
+  border-color: #e3dfd7;
+  border-radius: 0.75rem;
+  background-color: #fff;
+  box-shadow: 0 1px 2px rgb(36 32 24 / 3%);
+}
+
+.dashboard-shell .ui-input:focus {
+  border-color: #d97706;
+  box-shadow: 0 0 0 3px rgb(217 119 6 / 12%);
+  outline: none;
+}
+
+.dashboard-shell table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.dashboard-shell table thead {
+  background: #faf8f4;
+}
+
+.dashboard-shell table th {
+  color: #69737d;
+}
+
+.dashboard-shell table tbody tr:hover {
+  background-color: #fcfaf6;
+}
+
+.dashboard-shell [role="progressbar"] {
+  background: #f0ece4;
+}
+
+.dashboard-shell [role="dialog"] {
+  background-color: #fff;
+}
+
+@media (max-width: 639px) {
+  .dashboard-shell main {
+    padding-inline: 1rem;
+  }
+
+  .dashboard-shell .ui-card {
+    border-radius: 1rem;
+  }
+
+  .dashboard-shell table {
+    font-size: 0.8125rem;
+  }
+}

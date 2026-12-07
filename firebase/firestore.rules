@@ -1,0 +1,766 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isOwner(userId) {
+      return request.auth != null && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return request.auth != null
+        && ('admin' in request.auth.token)
+        && request.auth.token.admin == true;
+    }
+
+    function isProvider(userId) {
+      return !isAdmin()
+        && isOwner(userId)
+        && exists(/databases/$(database)/documents/users/$(userId))
+        && get(/databases/$(database)/documents/users/$(userId)).data.role == 'provider';
+    }
+
+    function isCustomer(userId) {
+      return isOwner(userId)
+        && exists(/databases/$(database)/documents/users/$(userId))
+        && get(/databases/$(database)/documents/users/$(userId)).data.role == 'customer';
+    }
+
+    function isProviderServiceOwner(providerServiceId) {
+      return request.auth != null
+        && isProvider(request.auth.uid)
+        && providerServiceId.split('~').size() == 2
+        && providerServiceId.split('~')[0] == request.auth.uid;
+    }
+
+    function isProviderServiceDocumentOwner(providerServiceId) {
+      return isProviderServiceOwner(providerServiceId)
+        && resource.data.providerId == request.auth.uid
+        && resource.data.serviceId is string
+        && resource.data.serviceId.size() > 0
+        && providerServiceId == resource.data.providerId + '~' + resource.data.serviceId;
+    }
+
+    function isValidProviderServiceImageUrl(imageUrl) {
+      return imageUrl is string
+        && (imageUrl.matches('^https://images\\.unsplash\\.com/photo-[^/]+$')
+          || imageUrl.matches('^https://plus\\.unsplash\\.com/(premium_)?photo-[^/]+$'));
+    }
+
+    function isValidProviderProfile(providerId) {
+      return request.resource.data.keys().hasAll([
+          'providerId',
+          'businessName',
+          'description',
+          'city',
+          'state',
+          'isVerified',
+          'isActive',
+          'createdAt',
+          'updatedAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'providerId',
+          'businessName',
+          'description',
+          'profileImageUrl',
+          'city',
+          'state',
+          'isVerified',
+          'isActive',
+          'createdAt',
+          'updatedAt'
+        ])
+        && request.resource.data.providerId == providerId
+        && request.resource.data.businessName is string
+        && request.resource.data.businessName.size() >= 2
+        && request.resource.data.businessName.size() <= 120
+        && request.resource.data.description is string
+        && request.resource.data.description.size() <= 2000
+        && request.resource.data.city is string
+        && request.resource.data.city.size() > 0
+        && request.resource.data.city.size() <= 100
+        && request.resource.data.state is string
+        && request.resource.data.state.size() > 0
+        && request.resource.data.state.size() <= 100
+        && (!request.resource.data.keys().hasAny(['profileImageUrl'])
+          || (request.resource.data.profileImageUrl is string
+            && request.resource.data.profileImageUrl.matches('https://.*')))
+        && request.resource.data.isVerified is bool
+        && request.resource.data.isActive is bool
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.updatedAt is timestamp;
+    }
+
+    function isValidProviderAddress(address) {
+      return address is map
+        && address.keys().hasAll(['line1', 'city', 'state', 'pincode', 'country'])
+        && address.keys().hasOnly(['line1', 'line2', 'city', 'state', 'pincode', 'country'])
+        && address.line1 is string
+        && address.line1.size() > 0
+        && address.line1.size() <= 200
+        && (!address.keys().hasAny(['line2'])
+          || (address.line2 is string && address.line2.size() <= 200))
+        && address.city is string
+        && address.city.size() > 0
+        && address.city.size() <= 100
+        && address.state is string
+        && address.state.size() > 0
+        && address.state.size() <= 100
+        && address.pincode is string
+        && address.pincode.size() > 0
+        && address.pincode.size() <= 20
+        && address.country is string
+        && address.country.size() >= 2
+        && address.country.size() <= 56;
+    }
+
+    function isValidProviderPrivateProfile(providerId) {
+      return request.resource.data.keys().hasAll([
+          'providerId',
+          'phone',
+          'address',
+          'verificationStatus',
+          'createdAt',
+          'updatedAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'providerId',
+          'phone',
+          'address',
+          'verificationStatus',
+          'verificationNotes',
+          'createdAt',
+          'updatedAt'
+        ])
+        && request.resource.data.providerId == providerId
+        && request.resource.data.phone is string
+        && request.resource.data.phone.size() >= 7
+        && request.resource.data.phone.size() <= 30
+        && isValidProviderAddress(request.resource.data.address)
+        && request.resource.data.verificationStatus in ['pending', 'verified', 'rejected']
+        && (!request.resource.data.keys().hasAny(['verificationNotes'])
+          || (request.resource.data.verificationNotes is string
+            && request.resource.data.verificationNotes.size() <= 2000))
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.updatedAt is timestamp;
+    }
+
+    function isValidProviderService(providerId, providerServiceId) {
+      return request.resource.data.keys().hasAll([
+          'providerId',
+          'serviceId',
+          'customPrice',
+          'currency',
+          'isAvailable',
+          'createdAt',
+          'updatedAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'providerId',
+          'serviceId',
+          'customPrice',
+          'currency',
+          'description',
+          'imageUrl',
+          'isAvailable',
+          'createdAt',
+          'updatedAt'
+        ])
+        && request.resource.data.providerId == providerId
+        && request.resource.data.serviceId is string
+        && request.resource.data.serviceId.size() > 0
+        && !request.resource.data.serviceId.matches('.*~.*')
+        && providerServiceId == providerId + '~' + request.resource.data.serviceId
+        && request.resource.data.customPrice is int
+        && request.resource.data.customPrice >= 0
+        && request.resource.data.currency is string
+        && (!request.resource.data.keys().hasAny(['description'])
+          || (request.resource.data.description is string
+            && request.resource.data.description.size() <= 1000))
+        && (!request.resource.data.keys().hasAny(['imageUrl'])
+          || isValidProviderServiceImageUrl(request.resource.data.imageUrl))
+        && request.resource.data.isAvailable is bool
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.updatedAt is timestamp
+        && exists(/databases/$(database)/documents/services/$(request.resource.data.serviceId))
+        && request.resource.data.currency
+          == get(/databases/$(database)/documents/services/$(request.resource.data.serviceId)).data.currency;
+    }
+
+    function hasActiveProviderAndService(providerId, serviceId) {
+      return exists(/databases/$(database)/documents/providerProfiles/$(providerId))
+        && get(/databases/$(database)/documents/providerProfiles/$(providerId)).data.isActive == true
+        && exists(/databases/$(database)/documents/services/$(serviceId))
+        && get(/databases/$(database)/documents/services/$(serviceId)).data.isActive == true;
+    }
+
+    function isPublicProviderService(providerId, serviceId) {
+      return resource.data.isAvailable == true
+        && hasActiveProviderAndService(providerId, serviceId);
+    }
+
+    function isValidPublicProfile(userId) {
+      return request.resource.data.keys().hasAll([
+          'uid',
+          'fullName',
+          'email',
+          'role',
+          'createdAt',
+          'updatedAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'uid',
+          'fullName',
+          'email',
+          'role',
+          'createdAt',
+          'updatedAt'
+        ])
+        && request.resource.data.uid == userId
+        && request.resource.data.fullName is string
+        && request.resource.data.fullName.size() >= 2
+        && request.resource.data.fullName.size() <= 100
+        && request.resource.data.email is string
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.role in ['customer', 'provider']
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+    }
+
+    function isValidCategory(categoryId) {
+      let categoryData = request.resource.data;
+      return categoryData.keys().hasAll([
+          'name',
+          'slug',
+          'description',
+          'isActive',
+          'sortOrder',
+          'createdAt',
+          'updatedAt'
+        ])
+        && categoryData.keys().hasOnly([
+          'name',
+          'slug',
+          'description',
+          'imageUrl',
+          'isActive',
+          'sortOrder',
+          'createdAt',
+          'updatedAt'
+        ])
+        && categoryData.name is string
+        && categoryData.name.size() >= 2
+        && categoryData.name.size() <= 120
+        && categoryData.slug is string
+        && categoryData.slug == categoryId
+        && categoryData.slug.matches('^[a-z0-9]+(-[a-z0-9]+)*$')
+        && categoryData.description is string
+        && categoryData.description.size() > 0
+        && categoryData.description.size() <= 2000
+        && (!categoryData.keys().hasAny(['imageUrl'])
+          || (categoryData.imageUrl is string
+            && categoryData.imageUrl.matches('https://.*')))
+        && categoryData.isActive is bool
+        && categoryData.sortOrder is int
+        && categoryData.sortOrder >= 0
+        && categoryData.createdAt is timestamp
+        && categoryData.updatedAt is timestamp;
+    }
+
+    function hasExistingCategory(categoryId) {
+      return exists(/databases/$(database)/documents/categories/$(categoryId));
+    }
+
+    function isValidService() {
+      let serviceData = request.resource.data;
+      return serviceData.keys().hasAll([
+          'name',
+          'slug',
+          'categoryId',
+          'description',
+          'basePrice',
+          'currency',
+          'duration',
+          'isActive',
+          'createdAt',
+          'updatedAt'
+        ])
+        && serviceData.keys().hasOnly([
+          'name',
+          'slug',
+          'categoryId',
+          'description',
+          'basePrice',
+          'currency',
+          'duration',
+          'imageUrl',
+          'isActive',
+          'createdAt',
+          'updatedAt'
+        ])
+        && serviceData.name is string
+        && serviceData.name.size() >= 2
+        && serviceData.name.size() <= 120
+        && serviceData.slug is string
+        && serviceData.slug.matches('^[a-z0-9]+(-[a-z0-9]+)*$')
+        && serviceData.categoryId is string
+        && serviceData.categoryId.size() > 0
+        && hasExistingCategory(serviceData.categoryId)
+        && serviceData.description is string
+        && serviceData.description.size() > 0
+        && serviceData.description.size() <= 2000
+        && serviceData.basePrice is int
+        && serviceData.basePrice >= 0
+        && serviceData.currency is string
+        && serviceData.currency.matches('[A-Z]{3}')
+        && serviceData.duration is int
+        && serviceData.duration > 0
+        && (!serviceData.keys().hasAny(['imageUrl'])
+          || (serviceData.imageUrl is string
+            && serviceData.imageUrl.matches('https://.*')))
+        && serviceData.isActive is bool
+        && serviceData.createdAt is timestamp
+        && serviceData.updatedAt is timestamp;
+    }
+
+    function isValidBookingAddress(address) {
+      return address is map
+        && address.keys().hasAll(['line1', 'city', 'state', 'pincode'])
+        && address.keys().hasOnly([
+          'line1',
+          'line2',
+          'city',
+          'state',
+          'pincode',
+          'landmark'
+        ])
+        && address.line1 is string
+        && address.line1.size() > 0
+        && address.line1.size() <= 200
+        && (!address.keys().hasAny(['line2'])
+          || (address.line2 is string && address.line2.size() <= 200))
+        && address.city is string
+        && address.city.size() > 0
+        && address.city.size() <= 100
+        && address.state is string
+        && address.state.size() > 0
+        && address.state.size() <= 100
+        && address.pincode is string
+        && address.pincode.size() > 0
+        && address.pincode.size() <= 20
+        && (!address.keys().hasAny(['landmark'])
+          || (address.landmark is string && address.landmark.size() <= 200));
+    }
+
+    function isValidBookingServiceSnapshot(snapshot) {
+      return snapshot is map
+        && snapshot.keys().hasAll([
+          'serviceName',
+          'providerBusinessName',
+          'durationMinutes'
+        ])
+        && snapshot.keys().hasOnly([
+          'serviceName',
+          'providerBusinessName',
+          'durationMinutes',
+          'description'
+        ])
+        && snapshot.serviceName is string
+        && snapshot.serviceName.size() > 0
+        && snapshot.providerBusinessName is string
+        && snapshot.providerBusinessName.size() > 0
+        && snapshot.durationMinutes is int
+        && snapshot.durationMinutes > 0
+        && (!snapshot.keys().hasAny(['description'])
+          || (snapshot.description is string
+            && snapshot.description.size() <= 2000));
+    }
+
+    function isValidBookingPriceSnapshot(snapshot) {
+      return snapshot is map
+        && snapshot.keys().hasAll(['amountMinor', 'currency', 'pricingBasis'])
+        && snapshot.keys().hasOnly(['amountMinor', 'currency', 'pricingBasis'])
+        && snapshot.amountMinor is int
+        && snapshot.amountMinor >= 0
+        && snapshot.currency is string
+        && snapshot.currency.matches('[A-Z]{3}')
+        && snapshot.pricingBasis == 'fixed';
+    }
+
+    function hasValidBookingReferences(booking) {
+      let providerProfilePath =
+        /databases/$(database)/documents/providerProfiles/$(booking.providerId);
+      let servicePath =
+        /databases/$(database)/documents/services/$(booking.serviceId);
+      let providerServicePath =
+        /databases/$(database)/documents/providerServices/$(booking.providerServiceId);
+
+      return exists(providerProfilePath)
+        && exists(servicePath)
+        && exists(providerServicePath)
+        && get(providerProfilePath).data.providerId == booking.providerId
+        && get(providerProfilePath).data.isActive == true
+        && get(servicePath).data.isActive == true
+        && get(servicePath).data.duration is int
+        && get(providerServicePath).data.providerId == booking.providerId
+        && get(providerServicePath).data.serviceId == booking.serviceId
+        && get(providerServicePath).data.isAvailable == true
+        && get(providerServicePath).data.customPrice is int
+        && get(providerServicePath).data.customPrice >= 0
+        && booking.serviceSnapshot.serviceName == get(servicePath).data.name
+        && booking.serviceSnapshot.providerBusinessName
+          == get(providerProfilePath).data.businessName
+        && booking.serviceSnapshot.durationMinutes == get(servicePath).data.duration
+        && (!booking.serviceSnapshot.keys().hasAny(['description'])
+          || booking.serviceSnapshot.description == get(servicePath).data.description)
+        && booking.priceSnapshot.amountMinor
+          == get(providerServicePath).data.customPrice
+        && booking.priceSnapshot.currency
+          == get(providerServicePath).data.currency
+        && get(providerServicePath).data.currency == get(servicePath).data.currency;
+    }
+
+    function isValidBookingCreate(booking) {
+      return booking.keys().hasAll([
+          'customerId',
+          'providerId',
+          'serviceId',
+          'providerServiceId',
+          'scheduledAt',
+          'timeZone',
+          'address',
+          'serviceSnapshot',
+          'priceSnapshot',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ])
+        && booking.keys().hasOnly([
+          'customerId',
+          'providerId',
+          'serviceId',
+          'providerServiceId',
+          'scheduledAt',
+          'timeZone',
+          'address',
+          'customerNotes',
+          'serviceSnapshot',
+          'priceSnapshot',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ])
+        && booking.customerId == request.auth.uid
+        && booking.providerId is string
+        && booking.providerId.size() > 0
+        && booking.serviceId is string
+        && booking.serviceId.size() > 0
+        && !booking.serviceId.matches('.*~.*')
+        && booking.providerServiceId is string
+        && booking.providerServiceId
+          == booking.providerId + '~' + booking.serviceId
+        && booking.scheduledAt is timestamp
+        && booking.scheduledAt > request.time
+        && booking.timeZone == 'Asia/Kolkata'
+        && isValidBookingAddress(booking.address)
+        && (!booking.keys().hasAny(['customerNotes'])
+          || (booking.customerNotes is string
+            && booking.customerNotes.size() <= 1000))
+        && isValidBookingServiceSnapshot(booking.serviceSnapshot)
+        && isValidBookingPriceSnapshot(booking.priceSnapshot)
+        && booking.status == 'pending'
+        && booking.createdAt == request.time
+        && booking.updatedAt == request.time
+        && hasValidBookingReferences(booking);
+    }
+
+    function isBookingParticipant(booking) {
+      return request.auth != null
+        && (booking.customerId == request.auth.uid
+          || booking.providerId == request.auth.uid);
+    }
+
+    function hasValidContactAfterAcceptance(bookingId, providerId) {
+      let contactPath =
+        /databases/$(database)/documents/bookings/$(bookingId)/privateContact/contact;
+      let providerPrivatePath =
+        /databases/$(database)/documents/providerPrivate/$(providerId);
+
+      return existsAfter(contactPath)
+        && getAfter(contactPath).data.keys().hasAll([
+          'providerId',
+          'providerPhone',
+          'sharedAt',
+          'updatedAt'
+        ])
+        && getAfter(contactPath).data.keys().hasOnly([
+          'providerId',
+          'providerPhone',
+          'sharedAt',
+          'updatedAt'
+        ])
+        && getAfter(contactPath).data.providerId == providerId
+        && getAfter(contactPath).data.providerPhone is string
+        && getAfter(contactPath).data.providerPhone.size() >= 7
+        && getAfter(contactPath).data.providerPhone.size() <= 30
+        && exists(providerPrivatePath)
+        && getAfter(contactPath).data.providerPhone
+          == get(providerPrivatePath).data.phone
+        && getAfter(contactPath).data.sharedAt == request.time
+        && getAfter(contactPath).data.updatedAt == request.time;
+    }
+
+    function isProviderBookingTransition(bookingId) {
+      let contactPath =
+        /databases/$(database)/documents/bookings/$(bookingId)/privateContact/contact;
+
+      return isProvider(request.auth.uid)
+        && resource.data.providerId == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status',
+          'updatedAt'
+        ])
+        && request.resource.data.updatedAt == request.time
+        && ((resource.data.status == 'pending'
+            && request.resource.data.status == 'accepted'
+            && hasValidContactAfterAcceptance(bookingId, request.auth.uid))
+          || (resource.data.status == 'pending'
+            && request.resource.data.status == 'rejected')
+          || (resource.data.status == 'accepted'
+            && request.resource.data.status == 'in_progress'
+            && exists(contactPath))
+          || (resource.data.status == 'in_progress'
+            && request.resource.data.status == 'completed'
+            && exists(contactPath)));
+    }
+
+    function isCustomerBookingCancellation() {
+      return isCustomer(resource.data.customerId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status',
+          'cancelledBy',
+          'cancelledAt',
+          'cancellationReason',
+          'updatedAt'
+        ])
+        && resource.data.status in ['pending', 'accepted']
+        && request.resource.data.status == 'cancelled'
+        && request.resource.data.cancelledBy == request.auth.uid
+        && request.resource.data.cancelledAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && (!request.resource.data.keys().hasAny(['cancellationReason'])
+          || (request.resource.data.cancellationReason is string
+            && request.resource.data.cancellationReason.size() <= 500));
+    }
+
+    function canReadBookingContact(bookingId) {
+      let bookingPath = /databases/$(database)/documents/bookings/$(bookingId);
+
+      return exists(bookingPath)
+        && isBookingParticipant(get(bookingPath).data)
+        && (get(bookingPath).data.status in ['accepted', 'in_progress']
+          || (get(bookingPath).data.status == 'completed'
+            && request.time
+              < get(bookingPath).data.updatedAt + duration.value(30, 'd')));
+    }
+
+    function isAtomicBookingContactCreate(bookingId) {
+      let bookingPath = /databases/$(database)/documents/bookings/$(bookingId);
+      let providerPrivatePath =
+        /databases/$(database)/documents/providerPrivate/$(request.auth.uid);
+      let bookingAfter = getAfter(bookingPath).data;
+
+      return isProvider(request.auth.uid)
+        && exists(bookingPath)
+        && get(bookingPath).data.providerId == request.auth.uid
+        && get(bookingPath).data.status == 'pending'
+        && bookingAfter.providerId == request.auth.uid
+        && bookingAfter.status == 'accepted'
+        && bookingAfter.updatedAt == request.time
+        && request.resource.data.keys().hasAll([
+          'providerId',
+          'providerPhone',
+          'sharedAt',
+          'updatedAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'providerId',
+          'providerPhone',
+          'sharedAt',
+          'updatedAt'
+        ])
+        && request.resource.data.providerId == request.auth.uid
+        && request.resource.data.providerPhone is string
+        && request.resource.data.providerPhone.size() >= 7
+        && request.resource.data.providerPhone.size() <= 30
+        && exists(providerPrivatePath)
+        && request.resource.data.providerPhone
+          == get(providerPrivatePath).data.phone
+        && request.resource.data.sharedAt == request.time
+        && request.resource.data.updatedAt == request.time;
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId)
+        || (isAdmin() && resource.data.role == 'customer');
+      allow list: if isAdmin() && resource.data.role == 'customer';
+      allow create: if !isAdmin()
+        && isOwner(userId)
+        && isValidPublicProfile(userId);
+      allow update, delete: if false;
+    }
+
+    match /categories/{categoryId} {
+      allow read: if isAdmin() || resource.data.isActive == true;
+      allow create: if isAdmin()
+        && isValidCategory(categoryId)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidCategory(categoryId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'name',
+          'description',
+          'imageUrl',
+          'isActive',
+          'sortOrder',
+          'updatedAt'
+        ])
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /services/{serviceId} {
+      allow read: if isAdmin() || resource.data.isActive == true;
+      allow create: if isAdmin()
+        && isValidService()
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidService()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'name',
+          'slug',
+          'categoryId',
+          'description',
+          'basePrice',
+          'currency',
+          'duration',
+          'imageUrl',
+          'isActive',
+          'updatedAt'
+        ])
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /providerProfiles/{providerId} {
+      allow read: if isAdmin()
+        || isProvider(providerId)
+        || resource.data.isActive == true;
+      allow create: if isProvider(providerId)
+        && isValidProviderProfile(providerId)
+        && request.resource.data.isVerified == false
+        && request.resource.data.isActive == true
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+      allow update: if isProvider(providerId)
+        && isValidProviderProfile(providerId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'businessName',
+          'description',
+          'city',
+          'state',
+          'updatedAt'
+        ])
+        && request.resource.data.providerId == resource.data.providerId
+        && request.resource.data.isVerified == resource.data.isVerified
+        && request.resource.data.isActive == resource.data.isActive
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /providerPrivate/{providerId} {
+      allow read: if isProvider(providerId);
+      allow create: if isProvider(providerId)
+        && isValidProviderPrivateProfile(providerId)
+        && request.resource.data.verificationStatus == 'pending'
+        && !request.resource.data.keys().hasAny(['verificationNotes'])
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+      allow update: if isProvider(providerId)
+        && isValidProviderPrivateProfile(providerId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'phone',
+          'address',
+          'updatedAt'
+        ])
+        && request.resource.data.providerId == resource.data.providerId
+        && request.resource.data.verificationStatus == resource.data.verificationStatus
+        && request.resource.data.get('verificationNotes', null)
+          == resource.data.get('verificationNotes', null)
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /providerServices/{providerServiceId} {
+      allow get: if (resource == null && isProviderServiceOwner(providerServiceId))
+        || isProviderServiceDocumentOwner(providerServiceId)
+        || isPublicProviderService(resource.data.providerId, resource.data.serviceId);
+      allow list: if isPublicProviderService(resource.data.providerId, resource.data.serviceId)
+        || (isProvider(resource.data.providerId)
+          && resource.data.providerId == request.auth.uid);
+      allow create: if isProvider(request.auth.uid)
+        && isValidProviderService(request.auth.uid, providerServiceId)
+        && hasActiveProviderAndService(request.auth.uid, request.resource.data.serviceId)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+      allow update: if isProvider(resource.data.providerId)
+        && isValidProviderService(resource.data.providerId, providerServiceId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'customPrice',
+          'description',
+          'imageUrl',
+          'isAvailable',
+          'updatedAt'
+        ])
+        && request.resource.data.providerId == resource.data.providerId
+        && request.resource.data.serviceId == resource.data.serviceId
+        && request.resource.data.currency == resource.data.currency
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time
+        && (request.resource.data.isAvailable == false
+          || hasActiveProviderAndService(
+            resource.data.providerId,
+            request.resource.data.serviceId
+          ));
+      allow delete: if false;
+    }
+
+    match /bookings/{bookingId} {
+      allow get, list: if isBookingParticipant(resource.data);
+      allow create: if isCustomer(request.auth.uid)
+        && isValidBookingCreate(request.resource.data);
+      allow update: if isCustomerBookingCancellation()
+        || isProviderBookingTransition(bookingId);
+      allow delete: if false;
+
+      match /privateContact/{contactId} {
+        allow get: if contactId == 'contact'
+          && canReadBookingContact(bookingId);
+        allow list: if false;
+        allow create: if contactId == 'contact'
+          && isAtomicBookingContactCreate(bookingId);
+        allow update, delete: if false;
+      }
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

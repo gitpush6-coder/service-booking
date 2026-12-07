@@ -1,0 +1,30 @@
+{
+  "name": "service-booking-marketplace-client",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "dev:emulator": "vite --mode emulator --host 127.0.0.1",
+    "build": "vite build",
+    "emulators:start": "firebase emulators:start --config ../firebase.json --project demo-service-booking --only firestore,auth",
+    "test:firestore-rules": "firebase emulators:exec --config ../firebase.json --project demo-service-booking --only firestore,auth \"node --test tests/firestore.rules.test.js\"",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "firebase": "^12.19.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router-dom": "^7.18.7"
+  },
+  "devDependencies": {
+    "@firebase/app": "0.16.2",
+    "@firebase/app-compat": "0.5.18",
+    "@firebase/rules-unit-testing": "^5.0.2",
+    "@tailwindcss/vite": "^4.3.5",
+    "@vitejs/plugin-react": "^6.1.2",
+    "firebase-tools": "^15.37.0",
+    "tailwindcss": "^4.3.5",
+    "vite": "^8.3.6"
+  }
+}
